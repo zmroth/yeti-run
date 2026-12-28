@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Yeti Run</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23215349' d='M8 1l5 7h-2l3 5H2l3-5H3z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="slope" aria-label="Ski slope"></canvas>
+
+<div id="hud" hidden>
+  <div id="distance"><b>0</b> m <span id="style"></span></div>
+  <ol id="standings"></ol>
+  <div id="yetiMeter"><span></span></div>
+  <div id="item" hidden><canvas width="12" height="12"></canvas><span></span><kbd>E</kbd></div>
+  <div id="boost"><i></i><span>Boost</span></div>
+  <p id="hint"></p>
+</div>
+<div id="banner" role="status"></div>
+<button id="boostBtn" type="button">Boost</button>
+<button id="itemBtn" type="button" hidden>Use</button>
+
+<main id="menu">
+  <canvas id="peek" width="22" height="13" aria-hidden="true"></canvas>
+  <div id="panel">
+    <h1 id="title">Yeti Run</h1>
+    <p id="status">Connecting…</p>
+    <form id="form">
+      <label for="name">Your name</label>
+      <div class="row"><input id="name" maxlength="14" autocomplete="off" spellcheck="false"><button id="join" type="submit">Join the slope</button></div>
+    </form>
+    <section id="lobby" hidden>
+      <ol id="people"></ol>
+      <div class="row"><button id="start" type="button"><span>Start the race</span> <kbd class="keyboard">Enter</kbd></button><button id="copy" type="button" class="quiet">Copy invite link</button></div>
+    </section>
+    <details id="help" open>
+      <summary>How to play</summary>
+      <dl class="keyboard">
+        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Steer</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Hop</dd></div>
+        <div><dt><kbd>Shift</kbd></dt><dd>Boost</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Use item</dd></div>
+      </dl>
+      <p class="touch">Hold where you want to go. Tap to hop.</p>
+      <ul class="tips">
+        <li data-art="ramp"><span class="keyboard">Off a ramp, ← → spins and Space flips. Land it for boost. Touch down mid-trick and you crash.</span><span class="touch">Off a ramp, hold a side to spin or tap to flip. Land it for boost. Touch down mid-trick and you crash.</span></li>
+        <li data-art="gift">Gifts hold a snowball to throw, a snack that distracts the yeti, or cocoa for full boost.</li>
+        <li data-art="cub">Eaten with others still racing? You come back as a little yeti. Knock them over.</li>
+      </ul>
+    </details>
+    <button id="mute" type="button" class="link">Sound is on</button>
+  </div>
+</main>
+<script type="module" src="../src/client.ts"></script>
+</body>
+</html>
