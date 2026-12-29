@@ -5,6 +5,7 @@
   "scripts": {
     "start": "bun server.ts",
     "lan": "HOST=0.0.0.0 bun server.ts",
+    "build": "bun build.ts",
     "test": "bun test"
   }
 }

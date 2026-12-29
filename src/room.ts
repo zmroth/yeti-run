@@ -65,6 +65,11 @@ export class Room {
     return p;
   }
 
+  /** Carries wins over from a room that lost whoever was running it. */
+  remember(wins: { name: string; wins: number }[]): void {
+    for (const w of wins) if (w.wins > 0) this.leftWith.set(w.name, w.wins);
+  }
+
   leave(id: number): void {
     const p = this.players.get(id);
     if (!p) return;

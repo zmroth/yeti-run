@@ -1,13 +1,14 @@
 import index from "./public/index.html";
-import { Room, type Player } from "./src/room";
-import { TICK, type Input } from "./src/shared";
+import { Clock, HostedRoom } from "./src/hosted";
+import type { Player } from "./src/room";
+import { TICK } from "./src/shared";
 
-interface Conn { room: Room | null; player: Player | null; budget: number; missed: number }
+interface Conn { room: HostedRoom | null; player: Player | null; budget: number; missed: number }
 const MAX_ROOMS = 50;
 
 export function startServer({ port = 4870, hostname = "127.0.0.1" } = {}) {
-  const rooms = new Map<string, Room>();
-  const sockets = new Map<Player, Bun.ServerWebSocket<Conn>>();
+  const rooms = new Map<string, HostedRoom>();
+  const sockets = new Set<Bun.ServerWebSocket<Conn>>();
 
   const server = Bun.serve<Conn>({
     port, hostname, development: false,
@@ -39,53 +40,32 @@ export function startServer({ port = 4870, hostname = "127.0.0.1" } = {}) {
           let room = rooms.get(code);
           if (!room) {
             if (rooms.size >= MAX_ROOMS) return ws.close(1013, "The server is full");
-            rooms.set(code, (room = new Room(code)));
+            rooms.set(code, (room = new HostedRoom(code)));
           }
-          const player = room.join(m.name);
+          const player = room.seat(m.name, { send: (text) => { ws.send(text); } });
           if (!player) return ws.close(1013, "This room is full");
           c.room = room;
           c.player = player;
-          sockets.set(player, ws);
-        } else if (m.t === "in" && c.player && Number.isSafeInteger(m.seq)) {
-          const turn = Number.isFinite(m.turn) ? Math.max(-1, Math.min(1, m.turn)) : 0;
-          const inp: Input = { turn, boost: m.boost === true, jump: m.jump === true, use: m.use === true };
-          c.room!.pushInput(c.player.id, m.seq, inp);
-        } else if (m.t === "start" && c.player) {
-          c.room!.start();
-        }
+          sockets.add(ws);
+        } else if (c.player) c.room!.hear(c.player, m);
       },
       close(ws) {
         const { room, player } = ws.data;
         if (!room || !player) return;
-        sockets.delete(player);
+        sockets.delete(ws);
         room.leave(player.id);
         if (room.players.size === 0) rooms.delete(room.code);
       },
     },
   });
 
-  let next = performance.now(), n = 0;
+  const clock = new Clock(performance.now());
+  let n = 0;
   const loop = setInterval(() => {
-    const now = performance.now();
-    if (now - next > 250) next = now; // after a stall, carry on from here instead of fast-forwarding
-    while (now >= next) {
-      next += 1000 / TICK;
-      n++;
-      for (const room of rooms.values()) {
-        room.step();
-        const roster = room.rosterChanged;
-        room.rosterChanged = false;
-        const send = roster || n % 2 === 0;
-        for (const p of room.players.values()) {
-          const ws = sockets.get(p);
-          if (!ws) continue;
-          if (roster) ws.send(JSON.stringify(room.roster(p.id)));
-          if (send) ws.send(JSON.stringify(room.snapshot(p)));
-        }
-        if (send) room.events = [];
-      }
+    for (let due = clock.due(performance.now()); due > 0; due--) {
+      for (const room of rooms.values()) room.run();
       // Once a second: refill message budgets, and drop anyone who has stopped answering (lost Wi-Fi, closed laptop).
-      if (n % TICK === 0) for (const ws of [...sockets.values()]) {
+      if (++n % TICK === 0) for (const ws of [...sockets]) {
         ws.data.budget = 120;
         if (++ws.data.missed > 10) ws.terminate(); else ws.ping();
       }

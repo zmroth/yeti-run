@@ -53,6 +53,9 @@ button.quiet { background: none; color: var(--ink); border-color: var(--line); }
 #people li + li { margin-top: 2px; }
 #people li.won { background: #ffefc9; }
 #people canvas { width: 36px; height: 36px; image-rendering: pixelated; flex: none; }
+#note { margin: -6px 0 14px; font-size: 14px; color: var(--muted); }
+#note:empty { display: none; }
+button:disabled { opacity: .6; cursor: default; }
 #people div:first-of-type { min-width: 0; }
 #people b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #people small { display: block; font-size: 14px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }

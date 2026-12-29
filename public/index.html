@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Yeti Run</title>
+<meta name="description" content="Ski faster than your friends. A multiplayer downhill race in the browser, with a hungry yeti.">
+<meta property="og:title" content="Yeti Run">
+<meta property="og:description" content="Ski faster than your friends. A multiplayer downhill race in the browser, with a hungry yeti.">
+<meta property="og:image" content="https://zmroth.github.io/yeti-run/gameplay.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23215349' d='M8 1l5 7h-2l3 5H2l3-5H3z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -33,6 +38,7 @@
     </form>
     <section id="lobby" hidden>
       <ol id="people"></ol>
+      <p id="note"></p>
       <div class="row"><button id="start" type="button"><span>Start the race</span> <kbd class="keyboard">Enter</kbd></button><button id="copy" type="button" class="quiet">Copy invite link</button></div>
     </section>
     <details id="help" open>

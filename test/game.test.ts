@@ -1,5 +1,7 @@
+import { rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { startServer } from "../server";
+import { buildSite } from "../build";
 import { COUNTDOWN, FINISH_TIME, Room, YETI_WAKES, cleanName } from "../src/room";
 import {
   AIR, BIG_YETI, CHASING, COCOA, CRASH, CUB, EATEN, EATING, FLIP, HALF_WIDTH, MAX_PLAYERS, NEUTRAL, NOTHING, SKI, SNACK, SNOWBALL,
@@ -292,6 +294,23 @@ describe("a race", () => {
 
 test("every row of a sprite is the same width", () => {
   for (const [name, rows] of Object.entries(ART)) expect([name, ...new Set(rows.map((r) => r.length))]).toHaveLength(2);
+});
+
+describe("the public version", () => {
+  test("whoever takes over a room gives players their wins back", () => {
+    const r = new Room("TEST"); r.remember([{ name: "Ann", wins: 3 }, { name: "Bo", wins: 0 }]);
+    expect([r.join("Ann")!.wins, r.join("Bo")!.wins, r.join("Cy")!.wins]).toEqual([3, 0, 0]);
+  });
+  test("builds with relative links, so it works in a folder", async () => {
+    const dir = `${process.env.TMPDIR ?? "/tmp"}/yeti-run-build-${process.pid}`;
+    try {
+      await buildSite(dir);
+      const html = await Bun.file(`${dir}/index.html`).text(), js = html.match(/src="\.\/([^"]+\.js)"/)?.[1];
+      expect(js).toBeTruthy();
+      expect(html).toMatch(/href="\.\/[^"]+\.css"/);
+      expect(await Bun.file(`${dir}/${js}`).text()).toContain("wss://0.peerjs.com");
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
 });
 
 describe("server", () => {

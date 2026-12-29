@@ -4,6 +4,8 @@ import {
   canMove, isActive, moversIn, newSkier, obstaclesIn, pickTarget, stepSkier,
   type GameEvent, type Input, type Mover, type Result, type RosterMsg, type Skier, type Snapshot,
 } from "./shared";
+import { joinServer, type Link, type Listener, type Win } from "./link";
+import { joinPeers } from "./peer";
 import { hiss, isMuted, play, startSound, toggleMute } from "./sound";
 import { COLORS, sprite } from "./sprites";
 
@@ -14,15 +16,29 @@ const FONT = "'Avenir Next', system-ui, sans-serif";
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
+declare const ONLINE: boolean; // set by build.ts
+/** True on the public site, which has no server: players connect to each other instead. */
+const online = typeof ONLINE !== "undefined" && ONLINE;
+
 // ---- room code and connection ----
+/** This browser's own room. It is remembered, so two windows meet without copying a link. */
+function ownRoom(): string {
+  const fresh = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => "BCDFGHJKMNPQRSTVWXZ2456789"[b % 26]).join("");
+  try {
+    const kept = localStorage.getItem("yeti-run-room") ?? "";
+    if (/^[A-Z0-9]{6}$/.test(kept)) return kept;
+    localStorage.setItem("yeti-run-room", fresh);
+  } catch {}
+  return fresh;
+}
 const params = new URLSearchParams(location.search);
 let code = (params.get("room") ?? "").toUpperCase();
 if (!/^[A-Z0-9]{4,8}$/.test(code)) {
-  code = "PALS"; // the plain address always leads to the same room, so two windows meet without copying a link
+  code = online ? ownRoom() : "PALS"; // on your own computer or network, everyone meets in the same room
   history.replaceState(null, "", `?room=${code}`);
 }
 
-let ws: WebSocket | null = null;
+let link: Link | null = null, reconnecting = 0, tries = 0, since = 0;
 let room: RosterMsg | null = null;
 let snap: Snapshot | null = null;
 let snapAt = 0;
@@ -49,20 +65,27 @@ function reset(s: Snapshot) {
   puffs = []; popups = []; yetiDrawn = null;
 }
 
-function connect(name: string) {
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-  ws.onopen = () => ws!.send(JSON.stringify({ t: "join", room: code, name }));
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data) as Snapshot | RosterMsg;
-    if (m.t === "room") { room = m; renderPanel(); } else onSnapshot(m);
+function connect(name: string, wins: Win[] = []) {
+  since = performance.now();
+  const on: Listener = {
+    message(m) {
+      if (performance.now() - since > 5000) tries = 0;
+      if (m.t === "room") { room = m; renderPanel(); } else onSnapshot(m);
+    },
+    closed(reason, again) {
+      // Whoever takes over the room gives everyone their wins back.
+      const keep = !room ? wins : room.champion ? [] : room.players.map((p) => ({ name: p.name, wins: p.wins }));
+      link = null; room = null; snap = null;
+      drawn.clear(); tracks.clear(); yetiDrawn = null;
+      hiss(0, 0);
+      document.body.classList.remove("racing");
+      if (!again || ++tries > 4) return renderPanel(`${reason}. Join again to get back on the slope.`);
+      reconnecting = window.setTimeout(() => { reconnecting = 0; connect(name, keep); }, 150 + Math.random() * 900 * tries);
+      renderPanel(`${reason}. Reconnecting…`);
+    },
+    changed: () => renderPanel(),
   };
-  ws.onclose = (e) => {
-    ws = null; room = null; snap = null;
-    drawn.clear(); tracks.clear(); yetiDrawn = null;
-    hiss(0, 0);
-    document.body.classList.remove("racing");
-    renderPanel(`${e.reason || "The connection dropped"}. Join again to get back on the slope.`);
-  };
+  link = online ? joinPeers(code, name, wins, on) : joinServer(code, name, on);
 }
 
 function onSnapshot(s: Snapshot) {
@@ -188,11 +211,11 @@ function readInput(): Input {
 
 let tricksDone = 0;
 function tick() {
-  if (!predicting() || ws?.readyState !== WebSocket.OPEN) return;
+  if (!predicting() || !link?.open) return;
   const inp = readInput();
   seq++;
   simTick++;
-  ws.send(JSON.stringify({ t: "in", seq, ...inp }));
+  link.send({ t: "in", seq, ...inp });
   pending.push({ seq, inp });
   if (pending.length > 45) pending.shift();
   prev = { ...me };
@@ -693,12 +716,15 @@ function renderPanel(message = "") {
   const inLobby = !snap || snap.phase === "lobby", results = room?.results ?? [], players = room?.players ?? [];
   const over = results.length > 0;
   $("menu").hidden = !!room && !inLobby;
-  $("form").hidden = !!room;
+  $("form").hidden = !!room || reconnecting > 0;
+  $<HTMLButtonElement>("join").disabled = !!link;
   $("lobby").hidden = !room;
   const [title, status] = over ? summarize(results) : ["Yeti Run", !room ? `Ski downhill together. The yeti eats whoever falls behind. You're joining room ${code}.`
     : `Room ${code}. ${players.length > 1 ? `Anyone here can start. ${RULE}` : "Race alone, or invite someone to race for wins."}`];
   $("title").textContent = title!;
-  $("status").textContent = message || status!;
+  $("status").textContent = message || (link && !room ? `Connecting to room ${code}…` : status!);
+  $("note").textContent = !room || !online ? "" : link?.alone ? "Can't reach the service that connects players, so it's just you for now. Still trying."
+    : link?.hosting && players.length > 1 ? "Your browser is running this room, so keep this tab open." : "";
   $("start").firstElementChild!.textContent = room?.champion ? "New match" : over ? "Race again" : "Start the race";
   peek(over ? "yetiChew" : "yeti");
   if (helpFor !== over) { helpFor = over; $<HTMLDetailsElement>("help").open = !over; } // only when the screen changes, so it stays as you left it
@@ -721,13 +747,15 @@ const nameBox = $<HTMLInputElement>("name");
 try { nameBox.value = localStorage.getItem("yeti-run-name") ?? ""; } catch {}
 $("form").addEventListener("submit", (e) => {
   e.preventDefault();
-  if (ws) return;
+  if (link || reconnecting) return;
   try { localStorage.setItem("yeti-run-name", nameBox.value); } catch {}
   nameBox.blur();
   startSound();
+  tries = 0;
   connect(nameBox.value);
+  renderPanel();
 });
-function start() { $("start").blur(); startSound(); ws?.send(JSON.stringify({ t: "start" })); }
+function start() { $("start").blur(); startSound(); link?.send({ t: "start" }); }
 $("start").addEventListener("click", start);
 $("copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(location.href); $("copy").textContent = "Link copied"; }
@@ -738,7 +766,9 @@ $("mute").textContent = isMuted() ? "Sound is off" : "Sound is on";
 $("mute").addEventListener("click", () => { mute(); $("mute").blur(); });
 
 // Browsers can keep a page alive after you leave it, which would leave a ghost skier in the race.
-addEventListener("pagehide", () => ws?.close());
+addEventListener("pagehide", () => { clearTimeout(reconnecting); link?.close(); });
+// Coming back to a page the browser kept: start afresh, since its connection is gone.
+addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
 renderPanel();
 nameBox.focus();
